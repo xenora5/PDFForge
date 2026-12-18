@@ -2,6 +2,8 @@
 
 A fast, dark-themed, unlimited personal PDF toolkit with zero ads, zero watermarks, zero tracking, and zero file-size caps.
 
+**Live GitHub Pages (`Merge` offline mode):** https://xenora5.github.io/PDFForge/
+
 ## Features
 
 1. **Merge (`Merge` tab)** — 100% client-side in a Web Worker using `pdf-lib`. Drag-and-drop PDFs, reorder via drag or keyboard, handle 1,000+ page documents without freezing the UI, and work offline after first load.
