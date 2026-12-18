@@ -41,6 +41,10 @@
         <span>Convert to PDF</span>
         <span class="tab-badge">Docker</span>
       </button>
+      <button id="tab-export" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-export" data-tab="export" tabindex="-1">
+        <span>PDF to PPT &amp; Images</span>
+        <span class="tab-badge">Hybrid</span>
+      </button>
       <button id="tab-compress" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-compress" data-tab="compress" tabindex="-1">
         <span>Compress</span>
         <span class="tab-badge">Docker</span>
@@ -50,6 +54,7 @@
     <main>
       <section id="panel-merge" class="panel" role="tabpanel" aria-labelledby="tab-merge"></section>
       <section id="panel-convert" class="panel" role="tabpanel" aria-labelledby="tab-convert" hidden></section>
+      <section id="panel-export" class="panel" role="tabpanel" aria-labelledby="tab-export" hidden></section>
       <section id="panel-compress" class="panel" role="tabpanel" aria-labelledby="tab-compress" hidden></section>
     </main>
   </div>

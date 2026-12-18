@@ -14,6 +14,9 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
+from pptx import Presentation
+from pptx.util import Inches
 from pypdf import PdfReader
 from starlette.background import BackgroundTask
 
@@ -108,9 +111,13 @@ def _safe_filename(name: str, fallback: str) -> str:
     return cleaned or fallback
 
 
-def _pdf_output_name(original_name: str, suffix: str = "") -> str:
+def _output_name_with_ext(original_name: str, ext: str, suffix: str = "") -> str:
     stem = Path(original_name).stem or "document"
-    return f"{stem}{suffix}.pdf"
+    return f"{stem}{suffix}{ext}"
+
+
+def _pdf_output_name(original_name: str, suffix: str = "") -> str:
+    return _output_name_with_ext(original_name, ".pdf", suffix)
 
 
 async def _stream_upload_to_disk(upload: UploadFile, dest_path: Path) -> int:
@@ -371,6 +378,166 @@ async def _run_compress_job(job: JobState, dpi: int, jpeg_quality: int) -> None:
         cleanup_job_dir(job.job_id)
 
 
+async def _run_pdf_to_pptx_job(job: JobState, mode: str) -> None:
+    job.status = "running"
+    job.percent = 5.0
+    job.label = f'Inspecting "{job.original_name}"…'
+
+    try:
+        total_pages = await asyncio.to_thread(_inspect_pdf, job.input_path)
+        job.total_pages = total_pages
+    except ValueError as exc:
+        job.status = "error"
+        job.error = f'"{job.original_name}": {exc}'
+        cleanup_job_dir(job.job_id)
+        return
+
+    if job.cancelled:
+        job.status = "cancelled"
+        cleanup_job_dir(job.job_id)
+        return
+
+    out_dir = job.work_dir / "out"
+    out_dir.mkdir(exist_ok=True)
+
+    try:
+        if mode == "editable":
+            lo_profile = job.work_dir / "lo_profile"
+            lo_profile.mkdir(exist_ok=True)
+            log_path = job.work_dir / "libreoffice.log"
+            job.percent = 18.0
+            job.label = f'Converting "{job.original_name}" to editable PPTX (LibreOffice)…'
+
+            cmd = [
+                "soffice",
+                "--headless",
+                "--nologo",
+                "--nofirststartwizard",
+                "--norestore",
+                f"-env:UserInstallation={lo_profile.as_uri()}",
+                "--infilter=impress_pdf_import",
+                "--convert-to",
+                "pptx",
+                "--outdir",
+                str(out_dir),
+                str(job.input_path),
+            ]
+            env = os.environ.copy()
+            env["HOME"] = str(job.work_dir)
+            with log_path.open("wb") as log_f:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=log_f,
+                    stderr=asyncio.subprocess.STDOUT,
+                    env=env,
+                )
+                job.process = proc
+                while proc.returncode is None:
+                    if job.cancelled:
+                        await _terminate_process(proc)
+                        job.status = "cancelled"
+                        job.label = "Cancelled"
+                        cleanup_job_dir(job.job_id)
+                        return
+                    try:
+                        await asyncio.wait_for(proc.wait(), timeout=0.4)
+                    except asyncio.TimeoutError:
+                        if job.percent < 88.0:
+                            job.percent = min(88.0, job.percent + 2.5)
+
+            if proc.returncode != 0:
+                err_msg = log_path.read_text(encoding="utf-8", errors="replace").strip() if log_path.exists() else ""
+                raise RuntimeError(err_msg or f"LibreOffice exited with code {proc.returncode}")
+
+            pptx_files = list(out_dir.glob("*.pptx"))
+            if not pptx_files:
+                raise RuntimeError("LibreOffice finished without producing a PPTX file.")
+            job.output_path = pptx_files[0]
+        else:
+            pages_dir = job.work_dir / "pages"
+            pages_dir.mkdir(exist_ok=True)
+            prefix = pages_dir / "slide"
+            job.percent = 10.0
+            job.label = f'Rendering {total_pages} page(s) to slides…'
+
+            cmd = ["pdftoppm", "-png", "-r", "150", str(job.input_path), str(prefix)]
+            log_path = job.work_dir / "pdftoppm.log"
+            with log_path.open("wb") as log_f:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=log_f,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+                job.process = proc
+                while proc.returncode is None:
+                    if job.cancelled:
+                        await _terminate_process(proc)
+                        job.status = "cancelled"
+                        job.label = "Cancelled"
+                        cleanup_job_dir(job.job_id)
+                        return
+                    try:
+                        await asyncio.wait_for(proc.wait(), timeout=0.3)
+                    except asyncio.TimeoutError:
+                        rendered = len(list(pages_dir.glob("slide-*.png")))
+                        job.percent = min(78.0, 10.0 + (rendered / max(total_pages, 1)) * 68.0)
+                        job.label = f'Rendering "{job.original_name}" · Page {min(rendered, total_pages)} / {total_pages}'
+
+            if proc.returncode != 0:
+                err_msg = log_path.read_text(encoding="utf-8", errors="replace").strip() if log_path.exists() else ""
+                raise RuntimeError(err_msg or f"pdftoppm exited with code {proc.returncode}")
+
+            image_paths = sorted(pages_dir.glob("slide-*.png"))
+            if not image_paths:
+                raise RuntimeError("No slide images were rendered from PDF.")
+
+            job.percent = 84.0
+            job.label = f'Building PPTX deck ({len(image_paths)} slides)…'
+            out_pptx = out_dir / "slides.pptx"
+
+            def _build_deck() -> None:
+                prs = Presentation()
+                blank_layout = prs.slide_layouts[6]
+                with Image.open(image_paths[0]) as first_img:
+                    w0, h0 = first_img.size
+                # Fit slide width to 13.333 in (or 10 in for portrait) preserving aspect ratio
+                slide_w_in = 13.333 if w0 >= h0 else 7.5
+                slide_h_in = slide_w_in * (h0 / max(w0, 1))
+                prs.slide_width = Inches(slide_w_in)
+                prs.slide_height = Inches(slide_h_in)
+
+                for img_path in image_paths:
+                    slide = prs.slides.add_slide(blank_layout)
+                    with Image.open(img_path) as im:
+                        iw, ih = im.size
+                    scale = min(slide_w_in / max(iw, 1), slide_h_in / max(ih, 1))
+                    draw_w = iw * scale
+                    draw_h = ih * scale
+                    left = (slide_w_in - draw_w) / 2
+                    top = (slide_h_in - draw_h) / 2
+                    slide.shapes.add_picture(str(img_path), Inches(left), Inches(top), width=Inches(draw_w), height=Inches(draw_h))
+
+                prs.save(str(out_pptx))
+
+            await asyncio.to_thread(_build_deck)
+            job.output_path = out_pptx
+
+        job.output_name = _output_name_with_ext(job.original_name, ".pptx")
+        job.final_size = job.output_path.stat().st_size
+        job.percent = 100.0
+        job.label = "Conversion complete"
+        job.status = "done"
+        job.input_path.unlink(missing_ok=True)
+    except Exception as exc:
+        if job.cancelled:
+            job.status = "cancelled"
+            job.label = "Cancelled"
+        else:
+            job.status = "error"
+            job.error = f'Failed to convert "{job.original_name}" to PPTX: {exc}'
+        cleanup_job_dir(job.job_id)
+
+
 @app.get("/api/health")
 async def health():
     return JSONResponse(
@@ -378,6 +545,7 @@ async def health():
             "ok": True,
             "libreoffice": shutil.which("soffice") is not None,
             "ghostscript": shutil.which("gs") is not None,
+            "pdftoppm": shutil.which("pdftoppm") is not None,
         }
     )
 
@@ -459,6 +627,41 @@ async def start_compress(
     return {"jobId": job_id}
 
 
+@app.post("/api/pdf-to-pptx")
+async def start_pdf_to_pptx(
+    file: UploadFile = File(...),
+    mode: str = Form("visual"),
+):
+    safe_name = _safe_filename(file.filename or "document.pdf", "document.pdf")
+    if Path(safe_name).suffix.lower() != ".pdf":
+        await file.close()
+        raise HTTPException(status_code=400, detail=f'"{safe_name}" is not a .pdf file.')
+    if mode not in ("visual", "editable"):
+        await file.close()
+        raise HTTPException(status_code=400, detail=f'Unknown PPTX mode "{mode}".')
+
+    job_id = uuid.uuid4().hex
+    work_dir = Path(tempfile.mkdtemp(prefix=f"pdfforge_{job_id}_"))
+    input_path = work_dir / "input.pdf"
+    size = await _stream_upload_to_disk(file, input_path)
+
+    if size < 8:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        raise HTTPException(status_code=400, detail=f'"{safe_name}" is empty or too small to be a valid PDF.')
+
+    job = JobState(
+        job_id=job_id,
+        kind="pdf-to-pptx",
+        work_dir=work_dir,
+        input_path=input_path,
+        original_name=safe_name,
+        original_size=size,
+    )
+    jobs[job_id] = job
+    asyncio.create_task(_run_pdf_to_pptx_job(job, mode))
+    return {"jobId": job_id}
+
+
 @app.get("/api/jobs/{job_id}")
 async def get_job_status(job_id: str):
     job = jobs.get(job_id)
@@ -500,11 +703,17 @@ async def download_job_result(job_id: str):
     if not job or job.status != "done" or not job.output_path or not job.output_path.exists():
         raise HTTPException(status_code=404, detail="Result not available.")
 
+    media_type = (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        if job.output_path.suffix.lower() == ".pptx"
+        else "application/pdf"
+    )
+
     # Delete temp directory and job record immediately after streaming response completes
     return FileResponse(
         path=job.output_path,
-        media_type="application/pdf",
-        filename=job.output_name or "output.pdf",
+        media_type=media_type,
+        filename=job.output_name or f"output{job.output_path.suffix}",
         background=BackgroundTask(cleanup_job_dir, job_id, True),
     )
 

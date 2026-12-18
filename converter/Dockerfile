@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libreoffice-calc \
     libreoffice-common \
     ghostscript \
+    poppler-utils \
     fonts-liberation \
     fonts-dejavu-core \
     fonts-noto-core \

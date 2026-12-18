@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pdfforge-v3';
+const CACHE_NAME = 'pdfforge-v5';
 
 const APP_SHELL = [
   './',
@@ -14,10 +14,13 @@ const APP_SHELL = [
   './src/ui/download.js',
   './src/tools/merge.js',
   './src/tools/convert.js',
+  './src/tools/pdf-export.js',
   './src/tools/compress.js',
   './src/workers/merge.worker.js',
   './vendor/pdf-lib/1.17.1/pdf-lib.min.js',
   './vendor/jszip/3.10.2/jszip.min.js',
+  './vendor/pdfjs-dist/6.5.438/pdf.min.mjs',
+  './vendor/pdfjs-dist/6.5.438/pdf.worker.min.mjs',
 ];
 
 self.addEventListener('install', (event) => {

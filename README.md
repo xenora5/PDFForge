@@ -8,7 +8,8 @@ A fast, dark-themed, unlimited personal PDF toolkit with zero ads, zero watermar
 
 1. **Merge (`Merge` tab)** — 100% client-side in a Web Worker using `pdf-lib`. Drag-and-drop PDFs, reorder via drag or keyboard, handle 1,000+ page documents without freezing the UI, and work offline after first load.
 2. **Convert to PDF (`Convert to PDF` tab)** — Local Docker service powered by headless LibreOffice (`doc`, `docx`, `ppt`, `pptx` → PDF).
-3. **Compress (`Compress` tab)** — Local Docker service powered by Ghostscript. Preserves selectable vector text while downsampling embedded images (`Light` 150 dpi, `Balanced` 120 dpi, `Maximum` 72 dpi, or custom DPI + JPEG quality).
+3. **PDF to PPT & Images (`PDF to PPT & Images` tab)** — Export PDFs to PNG/JPG (72 / 150 / 300 DPI, ZIP download) 100% client-side with `PDF.js`, or convert PDFs to `.pptx` via Docker (Visual Exact Slides with `pdftoppm` + `python-pptx`, or Editable Slides via LibreOffice).
+4. **Compress (`Compress` tab)** — Local Docker service powered by Ghostscript. Preserves selectable vector text while downsampling embedded images (`Light` 150 dpi, `Balanced` 120 dpi, `Maximum` 72 dpi, or custom DPI + JPEG quality).
 
 Tools can be chained in one flow: **Convert to PDF → Merge → Compress**.
 

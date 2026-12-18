@@ -1,12 +1,14 @@
 import { checkServiceHealth } from './api/local-service.js';
 import { initMergeTool } from './tools/merge.js';
 import { initConvertTool } from './tools/convert.js';
+import { initPdfExportTool } from './tools/pdf-export.js';
 import { initCompressTool } from './tools/compress.js';
 
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const panels = {
   merge: document.getElementById('panel-merge'),
   convert: document.getElementById('panel-convert'),
+  export: document.getElementById('panel-export'),
   compress: document.getElementById('panel-compress'),
 };
 
@@ -49,6 +51,7 @@ tabButtons.forEach((btn, idx) => {
 
 let mergeCtrl;
 let convertCtrl;
+let exportCtrl;
 let compressCtrl;
 
 async function refreshServiceStatus() {
@@ -60,10 +63,11 @@ async function refreshServiceStatus() {
   statusPill.classList.toggle('is-offline', !serviceOnline);
   statusText.textContent = serviceOnline
     ? 'Converter: Ready (localhost)'
-    : 'Converter: Offline (Merge works offline)';
+    : 'Converter: Offline (Merge & Images work offline)';
 
   mergeCtrl?.setServiceStatus(serviceOnline);
   convertCtrl?.setServiceStatus(serviceOnline);
+  exportCtrl?.setServiceStatus(serviceOnline);
   compressCtrl?.setServiceStatus(serviceOnline);
   refreshBtn.disabled = false;
 }
@@ -86,6 +90,10 @@ convertCtrl = initConvertTool(panels.convert, {
     selectTab('compress');
     compressCtrl.addFiles(files);
   },
+});
+
+exportCtrl = initPdfExportTool(panels.export, {
+  onRetryService: refreshServiceStatus,
 });
 
 compressCtrl = initCompressTool(panels.compress, {
