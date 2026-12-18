@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PDFForge — Sample PDF Generator</title>
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="../styles/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h1 class="panel-title">Sample PDF Generator</h1>
+          <p class="panel-desc">Generate local test PDFs (small, rotated, 1200-page, corrupted, and encrypted) for verifying PDFForge.</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <button id="gen-small" class="btn btn-primary" type="button">Small 3-page PDF</button>
+        <button id="gen-rotated" class="btn" type="button">Rotated (90/180/270) PDF</button>
+        <button id="gen-large" class="btn" type="button">Large 1200-page PDF</button>
+        <button id="gen-corrupted" class="btn btn-danger" type="button">Corrupted PDF</button>
+        <button id="gen-encrypted" class="btn btn-danger" type="button">Encrypted-header PDF</button>
+      </div>
+      <p id="status" class="panel-desc" style="margin-top:14px;"></p>
+    </div>
+  </div>
+  <script src="../vendor/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <script>
+    const statusEl = document.getElementById('status');
+
+    function downloadBytes(bytes, filename) {
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById('gen-small').addEventListener('click', async () => {
+      const doc = await PDFLib.PDFDocument.create();
+      const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+      for (let i = 1; i <= 3; i += 1) {
+        const page = doc.addPage([612, 792]);
+        page.drawText(`PDFForge Sample Page ${i} of 3`, { x: 60, y: 700, size: 22, font });
+        page.drawText('Selectable vector text for testing Merge and Compress.', { x: 60, y: 660, size: 12, font });
+      }
+      const bytes = await doc.save();
+      downloadBytes(bytes, 'small-report.pdf');
+      statusEl.textContent = `Generated small-report.pdf (${bytes.length} bytes, 3 pages).`;
+    });
+
+    document.getElementById('gen-rotated').addEventListener('click', async () => {
+      const doc = await PDFLib.PDFDocument.create();
+      const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+      for (const angle of [0, 90, 180, 270]) {
+        const page = doc.addPage([612, 792]);
+        page.setRotation(PDFLib.degrees(angle));
+        page.drawText(`Rotated ${angle} degrees`, { x: 80, y: 400, size: 24, font });
+      }
+      const bytes = await doc.save();
+      downloadBytes(bytes, 'rotated-pages.pdf');
+      statusEl.textContent = `Generated rotated-pages.pdf (${bytes.length} bytes, 4 pages).`;
+    });
+
+    document.getElementById('gen-large').addEventListener('click', async () => {
+      statusEl.textContent = 'Generating 1200-page PDF…';
+      const doc = await PDFLib.PDFDocument.create();
+      const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+      for (let i = 1; i <= 1200; i += 1) {
+        const page = doc.addPage([595, 842]);
+        page.drawText(`Large Stress Test — Page ${i} / 1200`, { x: 50, y: 760, size: 16, font });
+        page.drawText('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', { x: 50, y: 720, size: 11, font });
+      }
+      const bytes = await doc.save();
+      downloadBytes(bytes, 'large-1200p.pdf');
+      statusEl.textContent = `Generated large-1200p.pdf (${(bytes.length / 1048576).toFixed(2)} MB, 1200 pages).`;
+    });
+
+    document.getElementById('gen-corrupted').addEventListener('click', () => {
+      const bad = new TextEncoder().encode('%PDF-1.7\nThis is intentionally corrupted PDF data %%EOF');
+      downloadBytes(bad, 'corrupted.pdf');
+      statusEl.textContent = 'Generated corrupted.pdf.';
+    });
+
+    document.getElementById('gen-encrypted').addEventListener('click', () => {
+      // Minimal PDF structure containing an /Encrypt trailer entry so PDF parsers identify it as encrypted
+      const minimalEncrypted = [
+        '%PDF-1.4',
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+        '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj',
+        '4 0 obj << /Filter /Standard /V 1 /R 2 /O (12345678901234567890123456789012) /U (12345678901234567890123456789012) /P -4 >> endobj',
+        'xref',
+        '0 5',
+        '0000000000 65535 f ',
+        '0000000009 00000 n ',
+        '0000000058 00000 n ',
+        '0000000115 00000 n ',
+        '0000000182 00000 n ',
+        'trailer << /Size 5 /Root 1 0 R /Encrypt 4 0 R /ID [<0123456789abcdef> <0123456789abcdef>] >>',
+        'startxref',
+        '320',
+        '%%EOF',
+      ].join('\n');
+      downloadBytes(new TextEncoder().encode(minimalEncrypted), 'encrypted-sample.pdf');
+      statusEl.textContent = 'Generated encrypted-sample.pdf.';
+    });
+  </script>
+</body>
+</html>

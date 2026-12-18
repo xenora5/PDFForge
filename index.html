@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b0e14">
+  <title>PDFForge — Local PDF Toolkit</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <img class="brand-icon" src="./assets/icon.svg" alt="" width="38" height="38">
+        <div>
+          <h1 class="brand-title">PDFForge</h1>
+          <p class="brand-subtitle">100% Local · No Uploads · No Limits</p>
+        </div>
+      </div>
+
+      <div class="header-status">
+        <div id="service-status-pill" class="status-pill is-offline" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="service-status-text">Converter: Checking…</span>
+        </div>
+        <button id="refresh-service-btn" class="btn btn-sm" type="button" title="Re-check local Docker converter">
+          Check Service
+        </button>
+      </div>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="PDFForge tools">
+      <button id="tab-merge" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="panel-merge" data-tab="merge">
+        <span>Merge</span>
+        <span class="tab-badge">Offline</span>
+      </button>
+      <button id="tab-convert" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-convert" data-tab="convert" tabindex="-1">
+        <span>Convert to PDF</span>
+        <span class="tab-badge">Docker</span>
+      </button>
+      <button id="tab-compress" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-compress" data-tab="compress" tabindex="-1">
+        <span>Compress</span>
+        <span class="tab-badge">Docker</span>
+      </button>
+    </nav>
+
+    <main>
+      <section id="panel-merge" class="panel" role="tabpanel" aria-labelledby="tab-merge"></section>
+      <section id="panel-convert" class="panel" role="tabpanel" aria-labelledby="tab-convert" hidden></section>
+      <section id="panel-compress" class="panel" role="tabpanel" aria-labelledby="tab-compress" hidden></section>
+    </main>
+  </div>
+
+  <script src="./vendor/jszip/3.10.2/jszip.min.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

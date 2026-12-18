@@ -1,0 +1,9 @@
+services:
+  pdfforge:
+    build:
+      context: .
+      dockerfile: converter/Dockerfile
+    ports:
+      - "127.0.0.1:8787:8787"
+    init: true
+    restart: unless-stopped

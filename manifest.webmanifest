@@ -1,0 +1,17 @@
+{
+  "name": "PDFForge",
+  "short_name": "PDFForge",
+  "description": "Local, unlimited PDF toolkit: Merge, Convert to PDF, and Compress.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
